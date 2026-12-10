@@ -140,8 +140,8 @@
   const boltsFor = (earn) => Math.floor(Math.pow(Math.max(0, earn) / 1e6, 0.45));
   const canPrestige = () => S.floors.length >= PRESTIGE_FLOOR && boltsFor(S.pEarn) >= 1;
   const planetOf = (n) => PLANETS[n % PLANETS.length];
-  const upCost = (i, lv) => base(i) * 9 * Math.pow(1.13, lv - 1);
-  const unlockCost = (i) => i === 0 ? 0 : base(i) * 70;
+  const upCost = (i, lv) => base(i) * 9 * Math.pow(1.15, lv - 1);
+  const unlockCost = (i) => i === 0 ? 0 : 100 * Math.pow(5.8, i);
   const nextMilestone = (lv) => milestones.find(s => s > lv) || null;
 
   // ---------- Save ----------
@@ -172,6 +172,7 @@
   }
 
   // ---------- State ----------
+  const COVER = /[?&]cover/.test(location.search);
   let t = 0, scroll = 0, scrollV = 0, maxScroll = 0, lay = null, buttons = [], toast = null, welcome = null, parts = [], floats = [];
   let dragging = null, hover = null;
   const shake = [];
@@ -365,6 +366,8 @@
     // particles & floats (world space)
     drawGold();
     drawParts();
+    drawHint();
+    if (COVER) { txt('DIGGERBOLT', W / 2, H * 0.09, Math.min(W / 7, 90), '#ffd24a', 'center', 'rgba(90,50,0,0.95)'); return; }
     // top bar
     drawTop();
     drawBottom();
@@ -432,6 +435,21 @@
       txt('⛏ Dig deeper', x - bw * 0.12, yy, bh * 0.34, '#fff', 'center', 'rgba(0,0,0,0.6)');
       coinIcon(x + bw * 0.2, yy, bh * 0.17); txt(fmt(c), x + bw * 0.34, yy + 1, bh * 0.3, '#fff', 'center', 'rgba(0,0,0,0.6)', 800);
     } });
+  }
+  // gentle first-time hints: an arrow + bubble pointing at the next useful button
+  function drawHint() {
+    if (screen || welcome || reveal || S.total > 5e4) return;
+    let target = null, msg = '';
+    if (S.floors.length === 1 && S.floors[0] < 5) { target = buttons.find(b => b.id === 'up_0'); msg = 'Tap UP to make your robot dig faster!'; }
+    else if (S.floors.length === 1) { target = buttons.find(b => b.id === 'unlock'); msg = S.coins >= unlockCost(1) ? 'Dig deeper to find new ore!' : 'Tap the tunnel for extra coins!'; if (S.coins < unlockCost(1)) target = buttons.find(b => b.id === 'tap_0'); }
+    else if (S.floors.length === 2 && S.floors[1] < 3) { target = buttons.find(b => b.id === 'up_1'); msg = 'Every floor has its own robot. Upgrade it!'; }
+    if (!target) return;
+    const ax = target.x + target.w / 2, ay = target.y - 6 + Math.sin(t * 6) * 6;
+    g.fillStyle = '#fff'; g.strokeStyle = '#8a5208'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax - 12, ay - 18); g.lineTo(ax + 12, ay - 18); g.closePath(); g.fill(); g.stroke();
+    const fs = Math.min(16, W * 0.04); g.font = `800 ${fs}px "Trebuchet MS", system-ui, sans-serif`; const tw = g.measureText(msg).width + 28;
+    const bx = clamp(ax - tw / 2, 8, W - tw - 8), by = ay - 18 - fs * 2.2;
+    g.fillStyle = 'rgba(255,255,240,0.95)'; rr(bx, by, tw, fs * 2, fs); g.fill(); g.stroke();
+    txt(msg, bx + tw / 2, by + fs, fs, '#4a3008', 'center', null, 800);
   }
   function drawParts() {
     for (const p of parts) { g.globalAlpha = clamp(p.life / p.max * 1.5, 0, 1); g.fillStyle = p.col; const y = p.world ? p.y - scroll : p.y; if (p.star) { g.save(); g.translate(p.x, y); g.rotate(p.life * 6); g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? p.size * 0.45 : p.size; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.restore(); } else { g.beginPath(); g.arc(p.x, y, p.size, 0, TAU); g.fill(); } }
