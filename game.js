@@ -125,7 +125,21 @@
   const rbBonus = (id) => { const lv = rbLv(id); return lv ? RARITY[ROBOTS[id].rar].b * (1 + (lv - 1) * 0.5) : 0; };
   const zoneMul = (z) => 1 + [0, 1, 2, 3].reduce((a, k) => a + rbBonus(z * 4 + k), 0);
   const zoneRobot = (z) => { for (let k = 3; k >= 0; k--) if (rbLv(z * 4 + k)) return ROBOTS[z * 4 + k]; return null; };
-  const floorIncome = (i) => floorRate(i, S.floors[i] || 0) * zoneMul(zoneOf(i));
+  const floorIncome = (i) => floorRate(i, S.floors[i] || 0) * zoneMul(zoneOf(i)) * boltMul();
+  // ---------- Prestige: fly to a new planet ----------
+  const PLANETS = [
+    { name: 'Terra',   sky: ['#6ac0ff', '#bfe8ff'], grass: ['#7ad05a', '#5ab83a'] },
+    { name: 'Rubyra',  sky: ['#ff9a8a', '#ffd8c8'], grass: ['#e0905a', '#c0703a'] },
+    { name: 'Glacia',  sky: ['#9ad8ff', '#e8f8ff'], grass: ['#e8f4ff', '#bcd8ec'] },
+    { name: 'Verdis',  sky: ['#7ae0c0', '#d0fff0'], grass: ['#4ac08a', '#2a9a6a'] },
+    { name: 'Nebula',  sky: ['#5a4aa8', '#b0a0e8'], grass: ['#9a7ad8', '#7a5ab8'] },
+    { name: 'Aurum',   sky: ['#ffd07a', '#fff0c8'], grass: ['#e0c04a', '#c0a02a'] }
+  ];
+  const BOLT_BONUS = 0.05, PRESTIGE_FLOOR = 10;
+  const boltMul = () => 1 + (S.bolts || 0) * BOLT_BONUS;
+  const boltsFor = (earn) => Math.floor(Math.pow(Math.max(0, earn) / 1e6, 0.45));
+  const canPrestige = () => S.floors.length >= PRESTIGE_FLOOR && boltsFor(S.pEarn) >= 1;
+  const planetOf = (n) => PLANETS[n % PLANETS.length];
   const upCost = (i, lv) => base(i) * 9 * Math.pow(1.13, lv - 1);
   const unlockCost = (i) => i === 0 ? 0 : base(i) * 70;
   const nextMilestone = (lv) => milestones.find(s => s > lv) || null;
@@ -133,8 +147,8 @@
   // ---------- Save ----------
   const S = {
     coins: store.get('coins', 0), floors: store.get('floors', [1]), lastSeen: store.get('lastSeen', Date.now()),
-    boostUntil: store.get('boostUntil', 0), robots: store.get('robots', {}), crates: store.get('crates', 0), taps: store.get('taps', 0), total: store.get('total', 0), buyMode: store.get('buyMode', 1),
-    save() { store.set('coins', this.coins); store.set('floors', this.floors); store.set('lastSeen', Date.now()); store.set('boostUntil', this.boostUntil); store.set('taps', this.taps); store.set('total', this.total); store.set('buyMode', this.buyMode); store.set('robots', this.robots); store.set('crates', this.crates); }
+    boostUntil: store.get('boostUntil', 0), robots: store.get('robots', {}), crates: store.get('crates', 0), bolts: store.get('bolts', 0), planet: store.get('planet', 0), pEarn: store.get('pEarn', store.get('total', 0)), taps: store.get('taps', 0), total: store.get('total', 0), buyMode: store.get('buyMode', 1),
+    save() { store.set('coins', this.coins); store.set('floors', this.floors); store.set('lastSeen', Date.now()); store.set('boostUntil', this.boostUntil); store.set('taps', this.taps); store.set('total', this.total); store.set('buyMode', this.buyMode); store.set('robots', this.robots); store.set('crates', this.crates); store.set('bolts', this.bolts); store.set('planet', this.planet); store.set('pEarn', this.pEarn); }
   };
   const todayStr = () => new Date().toISOString().slice(0, 10);
   const daily = store.get('daily', { day: '', claimed: false, doubled: false });
@@ -262,14 +276,25 @@
   let bgCache = null;
   function drawSurface(y) {
     const { cx, colW, surf } = lay;
-    const sky = lgV(y - surf * 3, y + surf, ['#6ac0ff', '#bfe8ff']); g.fillStyle = sky; g.fillRect(0, y - surf * 4, W, surf * 4 + surf);
+    const PL = planetOf(S.planet || 0);
+    const sky = lgV(y - surf * 3, y + surf, PL.sky); g.fillStyle = sky; g.fillRect(0, y - surf * 4, W, surf * 4 + surf);
     // sun + clouds
     g.fillStyle = 'rgba(255,240,150,0.9)'; g.beginPath(); g.arc(cx + colW * 0.85, y + surf * 0.25, surf * 0.18, 0, TAU); g.fill();
     g.fillStyle = 'rgba(255,255,255,0.9)'; for (const [fx, fy, s] of [[0.15, 0.2, 1], [0.5, 0.12, 0.8]]) { const x = cx + colW * fx + Math.sin(t * 0.1 + fx * 9) * 20, yy = y + surf * fy; for (const [ox, r] of [[0, 18], [20, 22], [42, 16]]) { g.beginPath(); g.arc(x + ox * s, yy, r * s, 0, TAU); g.fill(); } }
     txt('DIGGERBOLT', cx + colW / 2, y + surf * 0.22, Math.min(colW * 0.11, 52), '#ffd24a', 'center', 'rgba(90,50,0,0.95)');
     // hills + grass
-    g.fillStyle = '#7ad05a'; g.beginPath(); g.moveTo(0, y + surf); g.quadraticCurveTo(W * 0.3, y + surf * 0.45, W * 0.6, y + surf * 0.8); g.quadraticCurveTo(W * 0.85, y + surf * 0.55, W, y + surf * 0.7); g.lineTo(W, y + surf); g.closePath(); g.fill();
-    g.fillStyle = '#5ab83a'; g.fillRect(0, y + surf - 10, W, 12);
+    g.fillStyle = PL.grass[0]; g.beginPath(); g.moveTo(0, y + surf); g.quadraticCurveTo(W * 0.3, y + surf * 0.45, W * 0.6, y + surf * 0.8); g.quadraticCurveTo(W * 0.85, y + surf * 0.55, W, y + surf * 0.7); g.lineTo(W, y + surf); g.closePath(); g.fill();
+    g.fillStyle = PL.grass[1]; g.fillRect(0, y + surf - 10, W, 12);
+    // rocket pad: shows up when the next planet is reachable
+    { const rx = cx + colW * 0.62, ry = y + surf - 12;
+      g.save(); g.translate(rx, ry - 30 + (canPrestige() ? Math.sin(t * 3) * 3 : 0));
+      g.fillStyle = '#e8eef8'; g.strokeStyle = '#2a3448'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -32); g.quadraticCurveTo(12, -12, 10, 18); g.lineTo(-10, 18); g.quadraticCurveTo(-12, -12, 0, -32); g.fill(); g.stroke();
+      g.fillStyle = '#ff6a4a'; g.beginPath(); g.moveTo(-10, 8); g.lineTo(-18, 22); g.lineTo(-10, 18); g.closePath(); g.moveTo(10, 8); g.lineTo(18, 22); g.lineTo(10, 18); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#5ab0ff'; g.beginPath(); g.arc(0, -8, 5, 0, TAU); g.fill(); g.stroke();
+      if (canPrestige()) { g.fillStyle = `rgba(255,${160 + Math.random() * 80 | 0},40,0.9)`; g.beginPath(); g.moveTo(-6, 18); g.lineTo(0, 30 + Math.random() * 8); g.lineTo(6, 18); g.closePath(); g.fill(); }
+      g.restore();
+      if (canPrestige()) { const bw = 120, bh = 34; button('planet', rx - bw / 2, Math.max(y + lay.surf * 0.4, ry - 98), bw, bh, '🚀 New planet!', { color: ['#ffd0f0', '#e060b0'], stroke: '#6a1050', ts: 'rgba(90,10,60,0.9)', fs: 14 }); }
+    }
     // base house
     const hx = cx + colW * 0.12, hy = y + surf - 10;
     g.fillStyle = '#e8eef8'; g.strokeStyle = '#2a3448'; g.lineWidth = 3; rr(hx, hy - 50, 70, 50, 6); g.fill(); g.stroke();
@@ -344,6 +369,7 @@
     drawBottom();
     if (screen === 'robots') drawRobots();
     if (reveal) drawReveal();
+    if (screen === 'planet') drawPlanet();
     if (welcome) drawWelcome();
     if (toast) { g.globalAlpha = clamp(toast.t, 0, 1); g.fillStyle = 'rgba(20,20,30,0.8)'; g.font = '800 17px "Trebuchet MS", system-ui'; const tw = g.measureText(toast.m).width + 40; rr(W / 2 - tw / 2, H * 0.45 - 22, tw, 44, 22); g.fill(); txt(toast.m, W / 2, H * 0.45, 17, '#fff', 'center', null, 800); g.globalAlpha = 1; }
   }
@@ -419,6 +445,7 @@
     g.fillStyle = 'rgba(0,0,0,0.35)'; rr(pad, y, Math.min(W * 0.46, 220), h, h / 2); g.fill();
     coinIcon(pad + h * 0.5, y + h / 2, h * 0.32);
     txt(fmt(S.coins), pad + h * 0.95, y + h * 0.36, h * 0.4, '#fff', 'left', null);
+    if (S.bolts) { g.font = `900 ${h * 0.4}px "Trebuchet MS", system-ui, sans-serif`; const bx_ = pad + h * 0.95 + g.measureText(fmt(S.coins)).width + 14; boltIcon(bx_, y + h * 0.36, h * 0.2); txt(fmt(S.bolts), bx_ + h * 0.25, y + h * 0.37, h * 0.3, '#ffe14a', 'left', null); }
     txt('+' + fmt(rate()) + '/s', pad + h * 0.95, y + h * 0.78, h * 0.24, boostOn() ? '#ffe14a' : '#bff6ff', 'left', null, 800);
     // boost
     const bw = Math.min(W * 0.3, 150), bx = W - pad - 44 - 8 - bw;
@@ -538,6 +565,36 @@
     if (k > 1.3) button('reveal_ok', cx - 90, H * 0.8, 180, 54, 'Yay!', { color: ['#9de07a', '#3fa02a'], stroke: '#1f5f18', ts: 'rgba(20,70,10,0.9)', fs: 24 });
   }
 
+  function drawPlanet() {
+    g.fillStyle = 'rgba(10,8,30,0.82)'; g.fillRect(0, 0, W, H);
+    buttons = [];
+    const pw = Math.min(W * 0.9, 440), ph = Math.min(H * 0.7, 420), px = (W - pw) / 2, py = (H - ph) / 2;
+    g.fillStyle = 'rgba(255,250,235,0.97)'; rr(px, py, pw, ph, 22); g.fill(); g.strokeStyle = '#6a1050'; g.lineWidth = 4; g.stroke();
+    const next = planetOf((S.planet || 0) + 1), nb = boltsFor(S.pEarn);
+    txt('Fly to ' + next.name + '!', W / 2, py + ph * 0.1, Math.min(30, pw * 0.075), '#c04aa0', 'center', 'rgba(255,255,255,0.9)');
+    // planet picture
+    const r = Math.min(pw, ph) * 0.15, cx_ = W / 2, cy_ = py + ph * 0.32;
+    g.fillStyle = rg(cx_, cy_, r, next.sky[1], next.grass[1]); g.strokeStyle = '#2a2a3a'; g.lineWidth = 3; g.beginPath(); g.arc(cx_, cy_, r, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 4; g.beginPath(); g.ellipse(cx_, cy_, r * 1.5, r * 0.35, -0.3, 0, TAU); g.stroke();
+    const fs = Math.min(16, pw * 0.04);
+    const lines = ['Your mine starts again on a new planet.', 'Robots come with you!', 'You get ' + nb + ' bolt' + (nb === 1 ? '' : 's') + ': +' + Math.round(nb * BOLT_BONUS * 100) + '% income forever', '(now: +' + Math.round((S.bolts || 0) * BOLT_BONUS * 100) + '%) and a free robot crate.'];
+    lines.forEach((l, i) => txt(l, W / 2, py + ph * 0.55 + i * fs * 1.45, fs, i === 2 ? '#a86a08' : '#7a5a28', 'center', null, 800));
+    const bw = pw * 0.4, bh = 50;
+    button('planet_no', W / 2 - bw - 8, py + ph - bh - 20, bw, bh, 'Not yet', { color: ['#e0e6f0', '#8a98b0'], stroke: '#3a4458', ts: 'rgba(30,40,60,0.9)', fs: 20 });
+    button('planet_go', W / 2 + 8, py + ph - bh - 20, bw, bh, '🚀 Fly!', { color: ['#ffd0f0', '#e060b0'], stroke: '#6a1050', ts: 'rgba(90,10,60,0.9)', fs: 22 });
+  }
+  function prestige() {
+    if (!canPrestige()) return;
+    const nb = boltsFor(S.pEarn);
+    S.bolts = (S.bolts || 0) + nb; S.planet = (S.planet || 0) + 1; S.pEarn = 0;
+    S.floors = [1]; S.coins = 100 * S.bolts; S.save();
+    scroll = 0; screen = null;
+    for (let i = 0; i < 50; i++) part(W / 2 + rnd(-60, 60), H * 0.4, { col: ['#ff6a4a', '#ffe14a', '#fff', '#c07aff'][i % 4], sp: 320, size: rnd(3, 7), star: i % 3 === 0, life: 1.2 });
+    toastMsg('Welcome to ' + planetOf(S.planet).name + '! +' + nb + ' bolts');
+    Sound.big(); Platform.happytime();
+    setTimeout(() => openCrate(), 600);
+  }
+
   // ---------- Economy actions ----------
   function buyAmount(i) {
     const lv = S.floors[i]; let n = 0, cost = 0;
@@ -571,7 +628,7 @@
   }
   function tapFloor(i, px, py) {
     const gain = Math.max(1, floorIncome(i) * 1.5) * (boostOn() ? 2 : 1);
-    S.coins += gain; S.total += gain; S.taps++;
+    S.coins += gain; S.total += gain; S.pEarn += gain; S.taps++;
     Sound.tap(); if (S.taps % 4 === 0) Sound.coin();
     for (let k = 0; k < 6; k++) part(px, py + scroll, { col: k % 2 ? ORES[i][1] : '#ffe14a', sp: 150, size: rnd(2, 4), world: true });
     floatTxt(px, py + scroll - 10, '+' + fmt(gain), '#ffe9a0');
@@ -592,6 +649,7 @@
     const b = order.find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h && (!welcome || !b.tap));
     if (welcome && b && !['ad_offline', 'welcome_ok'].includes(b.id)) return;
     if (reveal) { if (b && b.id === 'reveal_ok') onButton('reveal_ok', p); return; }
+    if (screen === 'planet' && b && !b.id.startsWith('planet')) return;
     if (b) onButton(b.id, p);
   });
   cv.addEventListener('wheel', (e) => { e.preventDefault(); scroll = clamp(scroll + e.deltaY, 0, maxScroll); }, { passive: false });
@@ -607,13 +665,16 @@
     if (id === 'crate') { const c = crateCost(); if (S.coins < c) { Sound.deny(); toastMsg('Need ' + fmt(c) + ' coins'); return; } S.coins -= c; openCrate(); return; }
     if (id === 'ad_crate') { Ads.rewarded('free_crate').then(ok => { if (ok) openCrate(); }); return; }
     if (id === 'reveal_ok') { reveal = null; return; }
+    if (id === 'planet') { screen = 'planet'; return; }
+    if (id === 'planet_no') { screen = null; return; }
+    if (id === 'planet_go') { prestige(); return; }
     if (id === 'buymode') { S.buyMode = S.buyMode === 1 ? 10 : S.buyMode === 10 ? 0 : 1; S.save(); return; }
     if (id === 'daily') { if (!daily.claimed) { const a = Math.max(100, rawRate() * 300); daily.claimed = true; daily.amount = a; S.coins += a; store.set('daily', daily); S.save(); Sound.big(); toastMsg('Daily gift +' + fmt(a)); } return; }
     if (id === 'ad_daily') { Ads.rewarded('daily_x2').then(ok => { if (ok) { const a = daily.amount || Math.max(100, rawRate() * 300); daily.doubled = true; S.coins += a; store.set('daily', daily); S.save(); Sound.big(); toastMsg('Bonus +' + fmt(a)); } }); return; }
     if (id === 'ad_free') { Ads.rewarded('free_coins').then(ok => { if (ok) { const a = freeAmount(); S.coins += a; S.save(); Sound.big(); toastMsg('+' + fmt(a) + ' coins!'); } }); return; }
     if (id === 'ad_boost') { Ads.rewarded('boost_x2').then(ok => { if (ok) { S.boostUntil = Math.max(Date.now(), S.boostUntil) + 180000; S.save(); Sound.big(); toastMsg('Robots work twice as fast!'); } }); return; }
     if (id === 'ad_offline') { if (welcome && !welcome.doubled) Ads.rewarded('offline_x2').then(ok => { if (ok && welcome) { welcome.doubled = true; Sound.big(); } }); return; }
-    if (id === 'welcome_ok') { if (welcome) { const a = welcome.earn * (welcome.doubled ? 2 : 1); S.coins += a; S.total += a; welcome = null; S.save(); Sound.coin(); toastMsg('+' + fmt(a) + ' coins'); } return; }
+    if (id === 'welcome_ok') { if (welcome) { const a = welcome.earn * (welcome.doubled ? 2 : 1); S.coins += a; S.total += a; S.pEarn += a; welcome = null; S.save(); Sound.coin(); toastMsg('+' + fmt(a) + ' coins'); } return; }
   }
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', () => { if (document.hidden) S.save(); else { // came back: offline earnings for long absences
@@ -626,7 +687,7 @@
   let lastT = performance.now(), saveT = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now; t += dt;
-    if (!welcome && !Platform.adMute) { const r = rate(); S.coins += r * dt; S.total += r * dt; }
+    if (!welcome && !Platform.adMute) { const r = rate(); S.coins += r * dt; S.total += r * dt; S.pEarn += r * dt; }
     saveT += dt; if (saveT > 5) { saveT = 0; S.save(); }
     if (!dragging) { scroll += scrollV * dt; scrollV *= Math.pow(0.04, dt); if (Math.abs(scrollV) < 5) scrollV = 0; scroll = scroll < 0 ? scroll * 0.8 : scroll > maxScroll ? maxScroll + (scroll - maxScroll) * 0.8 : scroll; }
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; } p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
@@ -641,5 +702,5 @@
   requestAnimationFrame(frame);
 
   // test hooks (harmless)
-  window.__db = { S, daily, Ads, ROBOTS, zoneMul, openCrate, get reveal() { return reveal; }, get screen() { return screen; }, press: (id) => onButton(id, { x: W / 2, y: H / 2 }), get buttons() { return buttons.map(b => b.id); }, rate, rawRate, upCost, unlockCost, floorRate, fmt, get welcome() { return welcome; }, setWelcome: (w) => { welcome = w; }, tap: (i) => tapFloor(i, W / 2, H / 2), get scroll() { return scroll; }, setScroll: (s) => { scroll = s; } };
+  window.__db = { S, daily, Ads, ROBOTS, canPrestige, boltsFor, prestige, zoneMul, openCrate, get reveal() { return reveal; }, get screen() { return screen; }, press: (id) => onButton(id, { x: W / 2, y: H / 2 }), get buttons() { return buttons.map(b => b.id); }, rate, rawRate, upCost, unlockCost, floorRate, fmt, get welcome() { return welcome; }, setWelcome: (w) => { welcome = w; }, tap: (i) => tapFloor(i, W / 2, H / 2), get scroll() { return scroll; }, setScroll: (s) => { scroll = s; } };
 })();
