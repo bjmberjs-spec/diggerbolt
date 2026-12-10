@@ -147,8 +147,8 @@
   // ---------- Save ----------
   const S = {
     coins: store.get('coins', 0), floors: store.get('floors', [1]), lastSeen: store.get('lastSeen', Date.now()),
-    boostUntil: store.get('boostUntil', 0), robots: store.get('robots', {}), crates: store.get('crates', 0), bolts: store.get('bolts', 0), planet: store.get('planet', 0), pEarn: store.get('pEarn', store.get('total', 0)), taps: store.get('taps', 0), total: store.get('total', 0), buyMode: store.get('buyMode', 1),
-    save() { store.set('coins', this.coins); store.set('floors', this.floors); store.set('lastSeen', Date.now()); store.set('boostUntil', this.boostUntil); store.set('taps', this.taps); store.set('total', this.total); store.set('buyMode', this.buyMode); store.set('robots', this.robots); store.set('crates', this.crates); store.set('bolts', this.bolts); store.set('planet', this.planet); store.set('pEarn', this.pEarn); }
+    boostUntil: store.get('boostUntil', 0), robots: store.get('robots', {}), crates: store.get('crates', 0), bolts: store.get('bolts', 0), ups: store.get('ups', 0), unl: store.get('unl', 0), golds: store.get('golds', 0), ach: store.get('ach', {}), tasks: store.get('tasks', null), planet: store.get('planet', 0), pEarn: store.get('pEarn', store.get('total', 0)), taps: store.get('taps', 0), total: store.get('total', 0), buyMode: store.get('buyMode', 1),
+    save() { store.set('coins', this.coins); store.set('floors', this.floors); store.set('lastSeen', Date.now()); store.set('boostUntil', this.boostUntil); store.set('taps', this.taps); store.set('total', this.total); store.set('buyMode', this.buyMode); store.set('robots', this.robots); store.set('crates', this.crates); store.set('bolts', this.bolts); store.set('ups', this.ups); store.set('unl', this.unl); store.set('golds', this.golds); store.set('ach', this.ach); store.set('tasks', this.tasks); store.set('planet', this.planet); store.set('pEarn', this.pEarn); }
   };
   const todayStr = () => new Date().toISOString().slice(0, 10);
   const daily = store.get('daily', { day: '', claimed: false, doubled: false });
@@ -363,6 +363,7 @@
     g.fillStyle = '#ffd24a'; g.strokeStyle = '#5a3406'; g.lineWidth = 2.5; rr(shx + 6, ly, 24, 26, 4); g.fill(); g.stroke();
     g.fillStyle = '#8a6a4a'; g.beginPath(); g.arc(shx + 18, ly + 8, 7, Math.PI, TAU); g.fill();
     // particles & floats (world space)
+    drawGold();
     drawParts();
     // top bar
     drawTop();
@@ -370,6 +371,7 @@
     if (screen === 'robots') drawRobots();
     if (reveal) drawReveal();
     if (screen === 'planet') drawPlanet();
+    if (screen === 'tasks') drawTasks();
     if (welcome) drawWelcome();
     if (toast) { g.globalAlpha = clamp(toast.t, 0, 1); g.fillStyle = 'rgba(20,20,30,0.8)'; g.font = '800 17px "Trebuchet MS", system-ui'; const tw = g.measureText(toast.m).width + 40; rr(W / 2 - tw / 2, H * 0.45 - 22, tw, 44, 22); g.fill(); txt(toast.m, W / 2, H * 0.45, 17, '#fff', 'center', null, 800); g.globalAlpha = 1; }
   }
@@ -448,7 +450,12 @@
     if (S.bolts) { g.font = `900 ${h * 0.4}px "Trebuchet MS", system-ui, sans-serif`; const bx_ = pad + h * 0.95 + g.measureText(fmt(S.coins)).width + 14; boltIcon(bx_, y + h * 0.36, h * 0.2); txt(fmt(S.bolts), bx_ + h * 0.25, y + h * 0.37, h * 0.3, '#ffe14a', 'left', null); }
     txt('+' + fmt(rate()) + '/s', pad + h * 0.95, y + h * 0.78, h * 0.24, boostOn() ? '#ffe14a' : '#bff6ff', 'left', null, 800);
     // boost
-    const bw = Math.min(W * 0.3, 150), bx = W - pad - 44 - 8 - bw;
+    const bw = Math.min(W * 0.3, 150), bx = W - pad - 44 - 8 - bw - 46;
+    { const tr = Math.min(20, h / 2), tx = W - pad - 44 - 8 - tr, ty_ = top / 2; buttons.push({ id: 'tasks', x: tx - tr, y: ty_ - tr, w: tr * 2, h: tr * 2 });
+      g.fillStyle = 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(tx, ty_, tr, 0, TAU); g.fill();
+      g.fillStyle = '#fff6d0'; g.strokeStyle = '#8a5208'; g.lineWidth = 2; rr(tx - tr * 0.45, ty_ - tr * 0.55, tr * 0.9, tr * 1.1, 3); g.fill(); g.stroke();
+      g.strokeStyle = '#8a5208'; g.lineWidth = 1.5; for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(tx - tr * 0.28, ty_ - tr * 0.25 + k * tr * 0.3); g.lineTo(tx + tr * 0.28, ty_ - tr * 0.25 + k * tr * 0.3); g.stroke(); }
+      if (anyClaim()) { g.fillStyle = '#ff4a6a'; g.beginPath(); g.arc(tx + tr * 0.7, ty_ - tr * 0.7, 6, 0, TAU); g.fill(); } }
     if (boostOn()) {
       const left = Math.ceil((S.boostUntil - Date.now()) / 1000);
       g.fillStyle = lgV(y, y + h, ['#ffe36a', '#ffb020']); rr(bx, y, bw, h, h * 0.3); g.fill(); g.strokeStyle = '#8a5208'; g.lineWidth = 2.5; g.stroke();
@@ -491,6 +498,96 @@
     const bw = pw * 0.8, bh = 50;
     if (!welcome.doubled && adButton('ad_offline', 'offline_x2', W / 2 - bw / 2, py + ph * 0.62, bw, bh, '▶  Double it! x2', 20)) {}
     button('welcome_ok', W / 2 - bw / 2, py + ph - bh - 18, bw, bh, welcome.doubled ? 'Great!' : 'Collect', { color: ['#9de07a', '#3fa02a'], stroke: '#1f5f18', ts: 'rgba(20,70,10,0.9)', fs: 22 });
+  }
+
+  // ---------- Daily tasks & achievements ----------
+  const statOf = (k) => k === 'taps' ? S.taps : k === 'ups' ? S.ups : k === 'unl' ? S.unl : k === 'crates' ? S.crates : k === 'golds' ? S.golds : 0;
+  const TASK_POOL = [['taps', 60, 'Tap the rocks 60 times'], ['ups', 25, 'Upgrade robots 25 times'], ['unl', 1, 'Dig one floor deeper'], ['crates', 1, 'Open a robot crate'], ['golds', 3, 'Catch 3 gold nuggets'], ['taps', 150, 'Tap the rocks 150 times'], ['ups', 60, 'Upgrade robots 60 times']];
+  function ensureTasks() {
+    if (S.tasks && S.tasks.day === todayStr()) return;
+    const r = mulberry(Number(todayStr().replace(/-/g, '')));
+    const pick = []; while (pick.length < 3) { const k = Math.floor(r() * TASK_POOL.length); if (!pick.includes(k) && !pick.some(p => TASK_POOL[p][0] === TASK_POOL[k][0])) pick.push(k); }
+    S.tasks = { day: todayStr(), list: pick.map(k => ({ k, base: statOf(TASK_POOL[k][0]), done: false })), bonus: false };
+    S.save();
+  }
+  const taskProg = (tk) => Math.min(TASK_POOL[tk.k][1], statOf(TASK_POOL[tk.k][0]) - tk.base);
+  const taskReward = () => Math.max(200, rawRate() * 120);
+  const ACH = [];
+  for (const n of [5, 10, 15, 20, 25, 30]) ACH.push({ id: 'f' + n, txt: 'Reach floor ' + n, v: () => S.floors.length, n });
+  for (const n of [4, 8, 12, 16, 20, 24]) ACH.push({ id: 'r' + n, txt: 'Collect ' + n + ' robots', v: () => ROBOTS.filter(r => rbLv(r.id)).length, n });
+  for (const n of [100, 1000, 5000, 20000]) ACH.push({ id: 't' + n, txt: 'Tap ' + fmt(n) + ' times', v: () => S.taps, n });
+  for (const n of [100, 500, 2000, 10000]) ACH.push({ id: 'u' + n, txt: 'Upgrade ' + fmt(n) + ' times', v: () => S.ups, n });
+  for (const n of [1, 3, 6, 12]) ACH.push({ id: 'p' + n, txt: 'Visit ' + (n + 1) + ' planets', v: () => S.planet || 0, n });
+  for (const n of [10, 50, 200]) ACH.push({ id: 'g' + n, txt: 'Catch ' + n + ' gold nuggets', v: () => S.golds, n });
+  for (const n of [5, 25, 100]) ACH.push({ id: 'c' + n, txt: 'Open ' + n + ' crates', v: () => S.crates, n });
+  const achReady = (a) => !S.ach[a.id] && a.v() >= a.n;
+  const anyClaim = () => { ensureTasks(); return S.tasks.list.some(tk => !tk.done && taskProg(tk) >= TASK_POOL[tk.k][1]) || (!S.tasks.bonus && S.tasks.list.every(tk => tk.done)) || ACH.some(achReady); };
+  function drawTasks() {
+    ensureTasks();
+    g.fillStyle = 'rgba(10,8,20,0.78)'; g.fillRect(0, 0, W, H);
+    buttons = buttons.filter(b => !b.tap && (b.y >= H - lay.bottom || b.y + b.h <= lay.top));
+    const pw = Math.min(W - 16, 560), px = (W - pw) / 2, py = lay.top + 8, ph = H - lay.top - lay.bottom - 16;
+    g.fillStyle = 'rgba(255,250,235,0.97)'; rr(px, py, pw, ph, 20); g.fill(); g.strokeStyle = '#8a5208'; g.lineWidth = 3; g.stroke();
+    txt('Daily tasks', W / 2, py + 26, Math.min(24, pw * 0.055), '#e0801e', 'center', 'rgba(255,255,255,0.9)');
+    button('tk_close', px + pw - 44, py + 8, 36, 36, '✕', { color: ['#e0e6f0', '#8a98b0'], stroke: '#3a4458', ts: 'rgba(30,40,60,0.9)', fs: 18 });
+    const rh = Math.min(52, ph * 0.1), fs = Math.min(15, pw * 0.035);
+    let y = py + 52;
+    S.tasks.list.forEach((tk, i) => {
+      const T = TASK_POOL[tk.k], p = taskProg(tk), ok = p >= T[1];
+      g.fillStyle = tk.done ? 'rgba(157,224,122,0.35)' : 'rgba(0,0,0,0.06)'; rr(px + 12, y, pw - 24, rh, 12); g.fill();
+      txt(T[2], px + 24, y + rh * 0.32, fs, '#4a3008', 'left', null, 800);
+      const bw = pw * 0.36; g.fillStyle = 'rgba(0,0,0,0.12)'; rr(px + 24, y + rh * 0.6, bw, 9, 4.5); g.fill(); g.fillStyle = '#ffb020'; rr(px + 24, y + rh * 0.6, Math.max(9, bw * p / T[1]), 9, 4.5); g.fill();
+      txt(fmt(p) + '/' + fmt(T[1]), px + 30 + bw, y + rh * 0.64, fs * 0.8, '#7a5a28', 'left', null, 800);
+      const cbw = Math.min(120, pw * 0.26);
+      if (tk.done) txt('✓ Done', px + pw - 24 - cbw / 2, y + rh / 2, fs, '#3fa02a', 'center', null);
+      else button('tk_' + i, px + pw - 24 - cbw, y + rh * 0.15, cbw, rh * 0.7, '', { color: ok ? ['#9de07a', '#3fa02a'] : ['#d0d0d0', '#a0a0a0'], stroke: ok ? '#1f5f18' : '#666', draw: (x, yy) => { coinIcon(x - cbw * 0.25, yy, rh * 0.14); txt(fmt(taskReward()), x + cbw * 0.08, yy + 1, rh * 0.26, '#fff', 'center', 'rgba(0,0,0,0.6)', 800); } });
+      y += rh + 6;
+    });
+    const allDone = S.tasks.list.every(tk => tk.done);
+    if (!S.tasks.bonus) button('tk_bonus', W / 2 - pw * 0.3, y + 2, pw * 0.6, rh * 0.8, allDone ? '📦 All done! Free crate' : '📦 Finish all 3 for a crate', { color: allDone ? ['#ffd0f0', '#e060b0'] : ['#d0d0d0', '#a0a0a0'], stroke: allDone ? '#6a1050' : '#666', ts: 'rgba(60,10,40,0.9)', fs: Math.min(15, pw * 0.034) });
+    else txt('Come back tomorrow for new tasks!', W / 2, y + rh * 0.4, fs, '#7a5a28', 'center', null, 800);
+    y += rh + 12;
+    txt('Achievements  ' + Object.keys(S.ach).length + '/' + ACH.length, W / 2, y, Math.min(20, pw * 0.045), '#e0801e', 'center', 'rgba(255,255,255,0.9)');
+    y += 18;
+    // list: claimable first, then next unfinished
+    const list = ACH.filter(a => !S.ach[a.id]).sort((a, b) => (achReady(b) - achReady(a)) || (a.v() / a.n < b.v() / b.n ? 1 : -1)).slice(0, Math.max(1, Math.floor((py + ph - y - 10) / (rh * 0.8 + 4))));
+    for (const a of list) {
+      const ok = achReady(a), ah = rh * 0.8;
+      g.fillStyle = 'rgba(0,0,0,0.06)'; rr(px + 12, y, pw - 24, ah, 10); g.fill();
+      txt(a.txt, px + 24, y + ah / 2, fs * 0.95, '#4a3008', 'left', null, 800);
+      const cbw = Math.min(110, pw * 0.24);
+      if (ok) button('ach_' + a.id, px + pw - 24 - cbw, y + ah * 0.12, cbw, ah * 0.76, '', { color: ['#ffe36a', '#ffb020'], draw: (x, yy) => { boltIcon(x - cbw * 0.2, yy, ah * 0.2); txt('+1', x + cbw * 0.12, yy + 1, ah * 0.32, '#fff', 'center', 'rgba(100,50,0,0.9)'); } });
+      else txt(fmt(Math.min(a.v(), a.n)) + '/' + fmt(a.n), px + pw - 24 - cbw / 2, y + ah / 2, fs * 0.9, '#9a7a48', 'center', null, 800);
+      y += ah + 4;
+    }
+  }
+  // gold nugget event: a sparkling nugget pops up on a random floor; tap it for a bonus
+  let gold = null, goldT = 40;
+  function updateGold(dt) {
+    if (gold) { gold.life -= dt; if (gold.life <= 0) gold = null; return; }
+    goldT -= dt; if (goldT > 0 || welcome || screen) return;
+    goldT = rnd(45, 90); const i = Math.floor(Math.random() * S.floors.length);
+    gold = { i, fx: rnd(0.08, 0.3), life: 12 };
+  }
+  function drawGold() {
+    if (!gold) return;
+    const y = floorY(gold.i) + lay.fh * 0.5, x = lay.cx + lay.colW * gold.fx;
+    if (y < lay.top || y > H - lay.bottom) return;
+    const pulse = 1 + Math.sin(t * 8) * 0.1, a = Math.min(1, gold.life);
+    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(pulse, pulse);
+    g.fillStyle = 'rgba(255,230,120,0.35)'; g.beginPath(); g.arc(0, 0, 26, 0, TAU); g.fill();
+    g.fillStyle = rg(-3, -3, 16, '#fffbd0', '#f2b01a'); g.strokeStyle = '#8a5208'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-14, 4); g.lineTo(-8, -10); g.lineTo(6, -12); g.lineTo(15, 0); g.lineTo(8, 11); g.lineTo(-8, 10); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.save(); g.rotate(t * 3); for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); g.fillRect(-1, -22, 2, 7); } g.restore();
+    g.restore();
+    buttons.push({ id: 'gold', x: x - 30, y: y - 30, w: 60, h: 60 });
+  }
+  function catchGold() {
+    if (!gold) return;
+    const y = floorY(gold.i) + lay.fh * 0.5, x = lay.cx + lay.colW * gold.fx;
+    const gain = Math.max(100, rawRate() * 30) * (boostOn() ? 2 : 1);
+    S.coins += gain; S.total += gain; S.pEarn += gain; S.golds++; gold = null;
+    for (let k = 0; k < 24; k++) part(x, y + scroll, { col: ['#ffe14a', '#fff', '#ffb020'][k % 3], sp: 220, size: rnd(3, 6), star: k % 3 === 0, world: true });
+    floatTxt(x, y + scroll - 10, 'Gold! +' + fmt(gain), '#ffe14a'); Sound.big(); S.save();
   }
 
   // ---------- Robots screen ----------
@@ -611,7 +708,7 @@
     const { n, cost } = buyAmount(i);
     if (n <= 0 || S.coins < cost) { Sound.deny(); return; }
     const before = msMul(S.floors[i]);
-    S.coins -= cost; S.floors[i] += n; Sound.up();
+    S.coins -= cost; S.floors[i] += n; S.ups += n; Sound.up();
     const y = floorY(i) + lay.fh * 0.5 + scroll;
     for (let k = 0; k < 10; k++) part(lay.cx + lay.colW * 0.3, y, { col: ['#ffe14a', '#9de07a', '#fff'][k % 3], sp: 160, size: 3, star: k % 3 === 0, world: true });
     if (msMul(S.floors[i]) > before) { floatTxt(W / 2, y, 'Speed x2!', '#ffe14a'); Sound.big(); Platform.happytime(); }
@@ -620,7 +717,7 @@
   function unlock() {
     const i = S.floors.length; if (i >= NFLOORS) return;
     const c = unlockCost(i); if (S.coins < c) { Sound.deny(); toastMsg('Need ' + fmt(c) + ' coins'); return; }
-    S.coins -= c; S.floors.push(1); Sound.big(); Platform.happytime();
+    S.coins -= c; S.floors.push(1); S.unl++; Sound.big(); Platform.happytime();
     const y = floorY(i) + lay.fh * 0.5 + scroll;
     for (let k = 0; k < 30; k++) part(W / 2 + rnd(-80, 80), y, { col: [ORES[i][1], '#ffe14a', '#fff'][k % 3], sp: 220, size: rnd(3, 6), star: k % 4 === 0, world: true });
     floatTxt(W / 2, y - 20, i % 5 === 0 ? ZONES[zoneOf(i)].name + '!' : ORES[i][0] + '!', '#ffe14a');
@@ -650,6 +747,7 @@
     if (welcome && b && !['ad_offline', 'welcome_ok'].includes(b.id)) return;
     if (reveal) { if (b && b.id === 'reveal_ok') onButton('reveal_ok', p); return; }
     if (screen === 'planet' && b && !b.id.startsWith('planet')) return;
+    if (screen === 'tasks' && b && b.tap) return;
     if (b) onButton(b.id, p);
   });
   cv.addEventListener('wheel', (e) => { e.preventDefault(); scroll = clamp(scroll + e.deltaY, 0, maxScroll); }, { passive: false });
@@ -666,6 +764,12 @@
     if (id === 'ad_crate') { Ads.rewarded('free_crate').then(ok => { if (ok) openCrate(); }); return; }
     if (id === 'reveal_ok') { reveal = null; return; }
     if (id === 'planet') { screen = 'planet'; return; }
+    if (id === 'tasks') { screen = screen === 'tasks' ? null : 'tasks'; return; }
+    if (id === 'tk_close') { screen = null; return; }
+    if (id === 'gold') { catchGold(); return; }
+    if (id === 'tk_bonus') { ensureTasks(); if (!S.tasks.bonus && S.tasks.list.every(tk => tk.done)) { S.tasks.bonus = true; S.save(); openCrate(); } else Sound.deny(); return; }
+    if (id.startsWith('tk_')) { ensureTasks(); const tk = S.tasks.list[+id.slice(3)]; if (tk && !tk.done && taskProg(tk) >= TASK_POOL[tk.k][1]) { tk.done = true; const a = taskReward(); S.coins += a; S.save(); Sound.big(); toastMsg('+' + fmt(a) + ' coins!'); } else Sound.deny(); return; }
+    if (id.startsWith('ach_')) { const a = ACH.find(a => a.id === id.slice(4)); if (a && achReady(a)) { S.ach[a.id] = 1; S.bolts = (S.bolts || 0) + 1; S.save(); Sound.big(); Platform.happytime(); toastMsg('+1 bolt: +5% income forever!'); } return; }
     if (id === 'planet_no') { screen = null; return; }
     if (id === 'planet_go') { prestige(); return; }
     if (id === 'buymode') { S.buyMode = S.buyMode === 1 ? 10 : S.buyMode === 10 ? 0 : 1; S.save(); return; }
@@ -687,6 +791,7 @@
   let lastT = performance.now(), saveT = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now; t += dt;
+    updateGold(dt);
     if (!welcome && !Platform.adMute) { const r = rate(); S.coins += r * dt; S.total += r * dt; S.pEarn += r * dt; }
     saveT += dt; if (saveT > 5) { saveT = 0; S.save(); }
     if (!dragging) { scroll += scrollV * dt; scrollV *= Math.pow(0.04, dt); if (Math.abs(scrollV) < 5) scrollV = 0; scroll = scroll < 0 ? scroll * 0.8 : scroll > maxScroll ? maxScroll + (scroll - maxScroll) * 0.8 : scroll; }
@@ -702,5 +807,5 @@
   requestAnimationFrame(frame);
 
   // test hooks (harmless)
-  window.__db = { S, daily, Ads, ROBOTS, canPrestige, boltsFor, prestige, zoneMul, openCrate, get reveal() { return reveal; }, get screen() { return screen; }, press: (id) => onButton(id, { x: W / 2, y: H / 2 }), get buttons() { return buttons.map(b => b.id); }, rate, rawRate, upCost, unlockCost, floorRate, fmt, get welcome() { return welcome; }, setWelcome: (w) => { welcome = w; }, tap: (i) => tapFloor(i, W / 2, H / 2), get scroll() { return scroll; }, setScroll: (s) => { scroll = s; } };
+  window.__db = { S, daily, Ads, ACH, ensureTasks, anyClaim, spawnGold: (i) => { gold = { i, fx: 0.2, life: 12 }; }, catchGold, ROBOTS, canPrestige, boltsFor, prestige, zoneMul, openCrate, get reveal() { return reveal; }, get screen() { return screen; }, press: (id) => onButton(id, { x: W / 2, y: H / 2 }), get buttons() { return buttons.map(b => b.id); }, rate, rawRate, upCost, unlockCost, floorRate, fmt, get welcome() { return welcome; }, setWelcome: (w) => { welcome = w; }, tap: (i) => tapFloor(i, W / 2, H / 2), get scroll() { return scroll; }, setScroll: (s) => { scroll = s; } };
 })();
