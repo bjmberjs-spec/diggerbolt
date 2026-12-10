@@ -31,6 +31,7 @@
       boost_x2:    { on: true, cooldownSec: 0, dailyLimit: 24 },   // x2 income for 3 minutes
       offline_x2:  { on: true },                                   // double the welcome-back earnings
       free_coins:  { on: true, cooldownSec: 300, dailyLimit: 12 }, // free coins (90 s of income)
+      free_crate:  { on: true, cooldownSec: 600, dailyLimit: 8 },  // a free robot crate every 10 minutes
       daily_x2:    { on: true, dailyLimit: 1 },                    // double the daily gift
       between_levels: { on: false }                                 // idle game: no interstitials
     }
@@ -109,6 +110,22 @@
   const milestones = [10, 25, 50, 100, 150, 200, 300, 400];
   const msMul = (lv) => { let m = 1; for (const s of milestones) if (lv >= s) m *= 2; return m; };
   const floorRate = (i, lv) => lv <= 0 ? 0 : base(i) * lv * msMul(lv);
+  // ---------- Robot collection: 4 per zone (common, rare, epic, legendary) ----------
+  const RARITY = [{ n: 'Common', col: '#c8d0dc', w: 60, b: 0.10 }, { n: 'Rare', col: '#5ab0ff', w: 28, b: 0.25 }, { n: 'Epic', col: '#c07aff', w: 10, b: 0.5 }, { n: 'Legendary', col: '#ffc83a', w: 2, b: 1.0 }];
+  const ROBOTS = [
+    ['Bolty', '#ffd24a', '#e0a010', 'box', 'antenna'], ['Pebblo', '#c8ccd6', '#8a98b0', 'round', 'ears'], ['Rusty', '#ff9a5a', '#c8581a', 'tall', 'hat'], ['Goldbit', '#fff07a', '#e8b010', 'dome', 'crown'],
+    ['Glint', '#bfe8ff', '#5ab0ff', 'round', 'antenna'], ['Prismo', '#e0c8ff', '#9a6ae0', 'box', 'prop'], ['Shardy', '#8af0e0', '#2ab0a0', 'dome', 'horns'], ['Gemma', '#ffb0e8', '#e05ab0', 'tall', 'crown'],
+    ['Ember', '#ffb07a', '#e0601e', 'box', 'horns'], ['Magmy', '#ff8a6a', '#c0301a', 'round', 'hat'], ['Coalbot', '#8a8a9a', '#4a4a5a', 'tall', 'antenna'], ['Blaze', '#ffe07a', '#ff7a1a', 'dome', 'prop'],
+    ['Frosty', '#e8f6ff', '#9ac0e0', 'round', 'hat'], ['Icicle', '#c8f0ff', '#6ac0e8', 'tall', 'horns'], ['Snowby', '#ffffff', '#c8d8ea', 'box', 'ears'], ['Aurora', '#b0ffe0', '#5ad0ff', 'dome', 'crown'],
+    ['Dino', '#9de07a', '#4caf3a', 'box', 'horns'], ['Fossy', '#f0e0c0', '#c8a870', 'round', 'antenna'], ['Ambra', '#ffc060', '#e0901a', 'tall', 'prop'], ['Rex', '#7ad08a', '#2a8a4a', 'dome', 'crown'],
+    ['Comet', '#c8b0ff', '#7a5ae0', 'round', 'prop'], ['Nova', '#ffb0d0', '#e05a9a', 'box', 'antenna'], ['Quasar', '#9ad8ff', '#3a6ae0', 'tall', 'ears'], ['Starla', '#fff6a0', '#ff9ad8', 'dome', 'crown']
+  ].map((r, i) => ({ id: i, name: r[0], c: [r[1], r[2]], head: r[3], acc: r[4], zone: Math.floor(i / 4), rar: i % 4 }));
+  const RB_MAX = 5;
+  const rbLv = (id) => (S.robots[id] || 0);
+  const rbBonus = (id) => { const lv = rbLv(id); return lv ? RARITY[ROBOTS[id].rar].b * (1 + (lv - 1) * 0.5) : 0; };
+  const zoneMul = (z) => 1 + [0, 1, 2, 3].reduce((a, k) => a + rbBonus(z * 4 + k), 0);
+  const zoneRobot = (z) => { for (let k = 3; k >= 0; k--) if (rbLv(z * 4 + k)) return ROBOTS[z * 4 + k]; return null; };
+  const floorIncome = (i) => floorRate(i, S.floors[i] || 0) * zoneMul(zoneOf(i));
   const upCost = (i, lv) => base(i) * 9 * Math.pow(1.13, lv - 1);
   const unlockCost = (i) => i === 0 ? 0 : base(i) * 70;
   const nextMilestone = (lv) => milestones.find(s => s > lv) || null;
@@ -116,15 +133,15 @@
   // ---------- Save ----------
   const S = {
     coins: store.get('coins', 0), floors: store.get('floors', [1]), lastSeen: store.get('lastSeen', Date.now()),
-    boostUntil: store.get('boostUntil', 0), taps: store.get('taps', 0), total: store.get('total', 0), buyMode: store.get('buyMode', 1),
-    save() { store.set('coins', this.coins); store.set('floors', this.floors); store.set('lastSeen', Date.now()); store.set('boostUntil', this.boostUntil); store.set('taps', this.taps); store.set('total', this.total); store.set('buyMode', this.buyMode); }
+    boostUntil: store.get('boostUntil', 0), robots: store.get('robots', {}), crates: store.get('crates', 0), taps: store.get('taps', 0), total: store.get('total', 0), buyMode: store.get('buyMode', 1),
+    save() { store.set('coins', this.coins); store.set('floors', this.floors); store.set('lastSeen', Date.now()); store.set('boostUntil', this.boostUntil); store.set('taps', this.taps); store.set('total', this.total); store.set('buyMode', this.buyMode); store.set('robots', this.robots); store.set('crates', this.crates); }
   };
   const todayStr = () => new Date().toISOString().slice(0, 10);
   const daily = store.get('daily', { day: '', claimed: false, doubled: false });
   if (daily.day !== todayStr()) { daily.day = todayStr(); daily.claimed = false; daily.doubled = false; }
 
   const boostOn = () => Date.now() < S.boostUntil;
-  const rawRate = () => S.floors.reduce((a, lv, i) => a + floorRate(i, lv), 0);
+  const rawRate = () => S.floors.reduce((a, lv, i) => a + floorIncome(i), 0);
   const rate = () => rawRate() * (boostOn() ? 2 : 1);
   const OFFLINE_CAP_H = 4, OFFLINE_SHARE = 0.5;
 
@@ -198,8 +215,9 @@
   function floatTxt(x, y, s, col = '#fff', world = true) { floats.push({ x, y, s, col, life: 1.1, world }); }
 
   // ---------- Robot sprite (100-unit space, origin = centre, treads at y~34) ----------
-  function drawRobot(z, digging, ph, seed, lv) {
-    const [c1, c2] = ZONES[z].bot;
+  function drawRobot(z, digging, ph, seed, lv, rb) {
+    const [c1, c2] = rb ? rb.c : ZONES[z].bot;
+    const head = rb ? rb.head : 'box', acc = rb ? rb.acc : 'antenna';
     const bob = digging ? Math.sin(ph * 20) * 1.5 : Math.sin(ph * 3) * 2;
     g.save(); g.translate(0, bob);
     // treads
@@ -209,15 +227,25 @@
     g.fillStyle = lgV(-6, 26, [c1, c2]); g.strokeStyle = '#2a2a3a'; g.lineWidth = 3.5; rr(-26, -6, 44, 32, 9); g.fill(); g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.35)'; rr(-22, -3, 10, 20, 4); g.fill();
     g.fillStyle = '#2a2a3a'; g.beginPath(); g.arc(-4, 12, 5, 0, TAU); g.fill(); g.fillStyle = Math.floor(ph * 4) % 2 ? '#7aff8a' : '#3ac84a'; g.beginPath(); g.arc(-4, 12, 3, 0, TAU); g.fill();
-    // head
-    g.fillStyle = rg(-4, -22, 22, '#ffffff', '#c8d0dc'); g.strokeStyle = '#2a2a3a'; g.lineWidth = 3.5; rr(-22, -36, 36, 28, 10); g.fill(); g.stroke();
+    // head (shape per robot)
+    g.fillStyle = rg(-4, -22, 22, '#ffffff', rb ? rb.c[0] : '#c8d0dc'); g.strokeStyle = '#2a2a3a'; g.lineWidth = 3.5;
+    if (head === 'round') { g.beginPath(); g.arc(-4, -22, 17, 0, TAU); g.fill(); g.stroke(); }
+    else if (head === 'dome') { g.beginPath(); g.moveTo(-22, -8); g.lineTo(-22, -20); g.arc(-4, -20, 18, Math.PI, TAU); g.lineTo(14, -8); g.closePath(); g.fill(); g.stroke(); }
+    else if (head === 'tall') { rr(-19, -42, 30, 34, 9); g.fill(); g.stroke(); }
+    else { rr(-22, -36, 36, 28, 10); g.fill(); g.stroke(); }
     g.fillStyle = '#1a2a3a'; rr(-17, -30, 26, 15, 6); g.fill();
     const blink = ((ph * 0.37 + seed * 7) % 4) < 0.12;
     g.fillStyle = '#7af0ff'; for (const ex of [-10, 2]) { g.beginPath(); g.ellipse(ex + 2, -22, 3.5, blink ? 0.6 : 4.5, 0, 0, TAU); g.fill(); }
     g.fillStyle = 'rgba(255,140,160,0.6)'; g.beginPath(); g.ellipse(-16, -12, 4, 2.5, 0, 0, TAU); g.ellipse(8, -12, 4, 2.5, 0, 0, TAU); g.fill();
-    // antenna
-    g.strokeStyle = '#2a2a3a'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-4, -36); g.lineTo(-6, -46); g.stroke();
-    g.fillStyle = Math.sin(ph * 6) > 0 ? '#ff5a5a' : '#ffb0b0'; g.beginPath(); g.arc(-6, -48, 4, 0, TAU); g.fill();
+    // accessory
+    const topY = head === 'tall' ? -42 : head === 'round' ? -39 : -36;
+    g.strokeStyle = '#2a2a3a'; g.lineWidth = 2.5;
+    if (acc === 'antenna') { g.beginPath(); g.moveTo(-4, topY); g.lineTo(-6, topY - 10); g.stroke(); g.fillStyle = Math.sin(ph * 6) > 0 ? '#ff5a5a' : '#ffb0b0'; g.beginPath(); g.arc(-6, topY - 12, 4, 0, TAU); g.fill(); }
+    else if (acc === 'ears') { g.fillStyle = c2; for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(-4 + sx * 6, topY + 2); g.lineTo(-4 + sx * 15, topY - 10); g.lineTo(-4 + sx * 16, topY + 6); g.closePath(); g.fill(); g.stroke(); } }
+    else if (acc === 'horns') { g.fillStyle = '#fff6d0'; for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(-4 + sx * 8, topY + 2); g.quadraticCurveTo(-4 + sx * 18, topY - 4, -4 + sx * 14, topY - 14); g.lineTo(-4 + sx * 4, topY + 2); g.closePath(); g.fill(); g.stroke(); } }
+    else if (acc === 'hat') { g.fillStyle = c2; rr(-18, topY - 4, 28, 6, 3); g.fill(); g.stroke(); rr(-12, topY - 16, 16, 13, 4); g.fill(); g.stroke(); }
+    else if (acc === 'prop') { g.beginPath(); g.moveTo(-4, topY); g.lineTo(-4, topY - 8); g.stroke(); g.save(); g.translate(-4, topY - 9); g.scale(1, 0.3); g.rotate(ph * 12); g.fillStyle = c2; g.fillRect(-14, -3, 28, 6); g.restore(); }
+    else if (acc === 'crown') { g.fillStyle = '#ffd24a'; g.strokeStyle = '#7a4a06'; g.beginPath(); g.moveTo(-16, topY + 2); g.lineTo(-17, topY - 10); g.lineTo(-10, topY - 4); g.lineTo(-4, topY - 13); g.lineTo(2, topY - 4); g.lineTo(9, topY - 10); g.lineTo(8, topY + 2); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#ff4a8a'; g.beginPath(); g.arc(-4, topY - 3, 2.5, 0, TAU); g.fill(); }
     // drill arm
     g.save(); g.translate(16, 8); g.rotate(digging ? Math.sin(ph * 25) * 0.06 : 0);
     g.fillStyle = '#8a98b0'; g.strokeStyle = '#2a3448'; g.lineWidth = 2.5; rr(0, -5, 14, 10, 3); g.fill(); g.stroke();
@@ -314,6 +342,8 @@
     // top bar
     drawTop();
     drawBottom();
+    if (screen === 'robots') drawRobots();
+    if (reveal) drawReveal();
     if (welcome) drawWelcome();
     if (toast) { g.globalAlpha = clamp(toast.t, 0, 1); g.fillStyle = 'rgba(20,20,30,0.8)'; g.font = '800 17px "Trebuchet MS", system-ui'; const tw = g.measureText(toast.m).width + 40; rr(W / 2 - tw / 2, H * 0.45 - 22, tw, 44, 22); g.fill(); txt(toast.m, W / 2, H * 0.45, 17, '#fff', 'center', null, 800); g.globalAlpha = 1; }
   }
@@ -339,10 +369,10 @@
     const ph = t + i * 0.7;
     const cyc = (ph * 0.5) % 1, dig = cyc < 0.75;
     const rx = faceX - th * 0.42 - (dig ? 0 : Math.sin((cyc - 0.75) / 0.25 * Math.PI) * 14);
-    g.save(); g.translate(rx, ty + th * 0.5); const s = th / 92; g.scale(s, s); drawRobot(z, dig, ph, i * 0.31, lv); g.restore();
+    g.save(); g.translate(rx, ty + th * 0.5); const s = th / 92; g.scale(s, s); drawRobot(z, dig, ph, i * 0.31, lv, zoneRobot(z)); g.restore();
     if (dig && Math.random() < 0.3) part(faceX, ty + th * 0.55 + rnd(-8, 8), { col: Math.random() < 0.5 ? ore : '#ffe14a', sp: 90, size: rnd(2, 4), life: 0.4, up: 60, world: true });
     // info + upgrade
-    const ix = cx + colW * (narrow ? 0.37 : 0.43), rateV = floorRate(i, lv) * (boostOn() ? 2 : 1);
+    const ix = cx + colW * (narrow ? 0.37 : 0.43), rateV = floorIncome(i) * (boostOn() ? 2 : 1);
     const bw0 = Math.min(colW * 0.24, 128), bx0 = cx + colW - 58 - bw0;
     let nfs = Math.min(18, fh * 0.17); g.font = `900 ${nfs}px "Trebuchet MS", system-ui, sans-serif`; const nw = g.measureText(ORES[i][0]).width; if (nw > bx0 - ix - 6) nfs *= (bx0 - ix - 6) / nw;
     txt(ORES[i][0], ix, ty + th * 0.26, nfs, '#fff', 'left', 'rgba(0,0,0,0.8)');
@@ -408,10 +438,13 @@
     const { bottom } = lay, y0 = H - bottom;
     g.fillStyle = 'rgba(20,16,30,0.88)'; g.fillRect(0, y0, W, bottom);
     g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(0, y0, W, 2);
-    const n = 3, gap = 8, bw = Math.min((W - gap * (n + 1)) / n, 190), bh = bottom * 0.66, by = y0 + (bottom - bh) / 2;
+    const n = 4, gap = 6, bw = Math.min((W - gap * (n + 1)) / n, 170), bh = bottom * 0.66, by = y0 + (bottom - bh) / 2;
     let x = (W - (bw * n + gap * (n - 1))) / 2;
     // buy mode
-    button('buymode', x, by, bw, bh, 'Buy x' + (S.buyMode === 0 ? 'MAX' : S.buyMode), { color: ['#9fd8ff', '#3a8ad6'], stroke: '#123a6a', ts: 'rgba(10,30,70,0.9)', fs: Math.min(bh * 0.36, 18) });
+    button('buymode', x, by, bw, bh, 'x' + (S.buyMode === 0 ? 'MAX' : S.buyMode), { color: ['#9fd8ff', '#3a8ad6'], stroke: '#123a6a', ts: 'rgba(10,30,70,0.9)', fs: Math.min(bh * 0.36, 18) });
+    x += bw + gap;
+    const owned = ROBOTS.filter(r => rbLv(r.id)).length;
+    button('robots', x, by, bw, bh, '', { color: ['#ffe36a', '#ffb020'], draw: (cx_, cy_) => { g.save(); g.translate(cx_ - bw * 0.2, cy_ + 2); g.scale(bh / 110, bh / 110); drawRobot(0, false, t, 0.4, 1, zoneRobot(0)); g.restore(); txt(owned + '/24', cx_ + bw * 0.14, cy_, Math.min(bh * 0.32, 16), '#fff', 'center', 'rgba(100,50,0,0.9)'); if (Ads.canShow('free_crate')) { g.fillStyle = '#ff4a6a'; g.beginPath(); g.arc(cx_ + bw / 2 - 6, cy_ - bh / 2 + 6, 7, 0, TAU); g.fill(); txt('!', cx_ + bw / 2 - 6, cy_ - bh / 2 + 7, 11, '#fff', 'center', null); } } });
     x += bw + gap;
     if (!daily.claimed) button('daily', x, by, bw, bh, '🎁 Daily gift', { color: ['#ffd0f0', '#e060b0'], stroke: '#6a1050', ts: 'rgba(90,10,60,0.9)', fs: Math.min(bh * 0.34, 17) });
     else if (!daily.doubled) adButton('ad_daily', 'daily_x2', x, by, bw, bh, '▶ Gift x2', Math.min(bh * 0.34, 17));
@@ -431,6 +464,78 @@
     const bw = pw * 0.8, bh = 50;
     if (!welcome.doubled && adButton('ad_offline', 'offline_x2', W / 2 - bw / 2, py + ph * 0.62, bw, bh, '▶  Double it! x2', 20)) {}
     button('welcome_ok', W / 2 - bw / 2, py + ph - bh - 18, bw, bh, welcome.doubled ? 'Great!' : 'Collect', { color: ['#9de07a', '#3fa02a'], stroke: '#1f5f18', ts: 'rgba(20,70,10,0.9)', fs: 22 });
+  }
+
+  // ---------- Robots screen ----------
+  let screen = null, rbSel = 0, reveal = null;
+  const crateCost = () => Math.max(250, rawRate() * 240);
+  function drawRobots() {
+    g.fillStyle = 'rgba(10,8,20,0.75)'; g.fillRect(0, 0, W, H);
+    const pw = Math.min(W - 16, 600), px = (W - pw) / 2, py = lay.top + 8, ph = H - lay.top - lay.bottom - 16;
+    g.fillStyle = 'rgba(255,250,235,0.97)'; rr(px, py, pw, ph, 20); g.fill(); g.strokeStyle = '#8a5208'; g.lineWidth = 3; g.stroke();
+    buttons = buttons.filter(b => !b.tap && (b.y >= H - lay.bottom || b.y + b.h <= lay.top));
+    txt('My Robots', W / 2, py + 26, Math.min(26, pw * 0.06), '#e0801e', 'center', 'rgba(255,255,255,0.9)');
+    // grid: 6 zones x 4
+    const cols = 4, cs = Math.min((pw - 30) / cols - 8, (ph * 0.56) / 6 - 6), gw = cols * (cs + 8) - 8, gx = W / 2 - gw / 2 + 40 * 0, gy = py + 50;
+    const lblW = 0;
+    for (let z = 0; z < 6; z++) for (let k = 0; k < 4; k++) {
+      const r = ROBOTS[z * 4 + k], x = gx + k * (cs + 8), y = gy + z * (cs + 6), lv = rbLv(r.id);
+      g.fillStyle = lv ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.12)'; rr(x, y, cs, cs, 10); g.fill();
+      g.strokeStyle = rbSel === r.id ? '#ff7a1a' : RARITY[r.rar].col; g.lineWidth = rbSel === r.id ? 4 : 3; g.stroke();
+      g.save(); g.translate(x + cs / 2, y + cs * 0.56); g.scale(cs / 120, cs / 120);
+      if (!lv) { g.globalAlpha = 0.25; g.filter = 'brightness(0)'; }
+      drawRobot(r.zone, false, t + r.id, r.id * 0.37, 1, r); g.restore(); g.filter = 'none'; g.globalAlpha = 1;
+      if (lv) for (let j = 0; j < lv; j++) { g.fillStyle = '#ffc83a'; g.strokeStyle = '#8a5208'; g.lineWidth = 1; g.beginPath(); g.arc(x + cs * 0.14 + j * cs * 0.13, y + cs * 0.12, Math.max(2.5, cs * 0.045), 0, TAU); g.fill(); g.stroke(); }
+      buttons.push({ id: 'rb_' + r.id, x, y, w: cs, h: cs });
+    }
+    // detail
+    const r = ROBOTS[rbSel], lv = rbLv(r.id), dy = gy + 6 * (cs + 6) + 4;
+    const fs = Math.min(18, pw * 0.042);
+    txt((lv ? r.name : '???') + '  •  ' + RARITY[r.rar].n, W / 2, dy + 10, fs, RARITY[r.rar].col, 'center', 'rgba(40,30,10,0.9)');
+    txt(lv ? (ZONES[r.zone].name + ' income +' + Math.round(rbBonus(r.id) * 100) + '%  (Lv ' + lv + '/' + RB_MAX + ')') : ('Find it in a crate! Boosts ' + ZONES[r.zone].name), W / 2, dy + 10 + fs * 1.3, fs * 0.8, '#7a5a28', 'center', null, 800);
+    const bw = Math.min(pw * 0.44, 230), bh = Math.min(48, ph * 0.09), by = py + ph - bh - 14;
+    const c = crateCost(), ok = S.coins >= c;
+    button('crate', W / 2 - bw - 6, by, bw, bh, '', { color: ok ? ['#9de07a', '#3fa02a'] : ['#b8b8b8', '#888'], stroke: ok ? '#1f5f18' : '#555', draw: (x, yy) => { txt('📦 Crate', x - bw * 0.16, yy, bh * 0.34, '#fff', 'center', 'rgba(0,0,0,0.6)'); coinIcon(x + bw * 0.14, yy, bh * 0.16); txt(fmt(c), x + bw * 0.31, yy + 1, bh * 0.3, '#fff', 'center', 'rgba(0,0,0,0.6)', 800); } });
+    adButton('ad_crate', 'free_crate', W / 2 + 6, by, bw, bh, '▶ Free crate', Math.min(bh * 0.36, 18));
+    button('rb_close', px + pw - 44, py + 8, 36, 36, '✕', { color: ['#e0e6f0', '#8a98b0'], stroke: '#3a4458', ts: 'rgba(30,40,60,0.9)', fs: 18 });
+  }
+  function openCrate() {
+    const maxZ = Math.min(5, zoneOf(S.floors.length - 1) + (S.floors.length % 5 === 0 ? 0 : 0));
+    let roll = Math.random() * 100, rar = 0;
+    for (let k = 3; k >= 0; k--) { const acc = RARITY.slice(k).reduce((a, r) => a + r.w, 0); if (roll < acc && k > 0 && roll < RARITY.slice(k).reduce((a, r) => a + r.w, 0)) { } }
+    const w = RARITY.map(r => r.w), tot = w.reduce((a, b) => a + b, 0); let x = Math.random() * tot; rar = 0; while (x >= w[rar]) { x -= w[rar]; rar++; }
+    const z = Math.floor(Math.random() * (maxZ + 1));
+    const r = ROBOTS[z * 4 + rar], lv = rbLv(r.id);
+    let refund = 0;
+    if (lv >= RB_MAX) { refund = crateCost() * 0.3; S.coins += refund; }
+    else S.robots[r.id] = lv + 1;
+    S.crates++; S.save();
+    reveal = { r, isNew: lv === 0, lv: Math.min(RB_MAX, lv + 1), refund, t: 0 };
+    rbSel = r.id; Sound.big(); Platform.happytime();
+  }
+  function drawReveal() {
+    reveal.t += 1 / 60;
+    g.fillStyle = 'rgba(10,8,20,0.8)'; g.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = H * 0.44, k = reveal.t;
+    const r = reveal.r, rc = RARITY[r.rar].col;
+    if (k < 0.9) { // crate shakes
+      g.save(); g.translate(cx + Math.sin(k * 60) * 6 * k, cy); g.rotate(Math.sin(k * 50) * 0.08 * k);
+      g.fillStyle = lgV(-50, 50, ['#d8a060', '#9a6030']); g.strokeStyle = '#4a2a0a'; g.lineWidth = 4; rr(-60, -50, 120, 100, 10); g.fill(); g.stroke();
+      g.strokeStyle = '#ffd24a'; g.lineWidth = 6; g.beginPath(); g.moveTo(-60, -10); g.lineTo(60, -10); g.moveTo(0, -50); g.lineTo(0, 50); g.stroke();
+      boltIcon(0, 22, 14); g.restore();
+      if (Math.random() < 0.3) part(cx + rnd(-50, 50), cy + rnd(-40, 40), { col: rc, sp: 100, size: 3, life: 0.5 });
+      return;
+    }
+    if (!reveal.boom) { reveal.boom = true; for (let i = 0; i < 40; i++) part(cx, cy, { col: [rc, '#ffe14a', '#fff'][i % 3], sp: 300, size: rnd(3, 6), star: i % 3 === 0, life: 1 }); Sound.big(); }
+    // rays
+    g.save(); g.translate(cx, cy); g.rotate(k * 0.5); g.fillStyle = rc; g.globalAlpha = 0.25;
+    for (let i = 0; i < 12; i++) { g.rotate(TAU / 12); g.beginPath(); g.moveTo(0, 0); g.lineTo(-20, -220); g.lineTo(20, -220); g.closePath(); g.fill(); } g.restore(); g.globalAlpha = 1;
+    const sc = Math.min(1.8, (k - 0.9) * 6) * Math.min(W, H) / 380;
+    g.save(); g.translate(cx, cy); g.scale(sc, sc); drawRobot(r.zone, false, t, 0.3, 1, r); g.restore();
+    txt(reveal.isNew ? 'New robot!' : reveal.refund ? 'Max level! +' + fmt(reveal.refund) : 'Level up! Lv ' + reveal.lv, cx, H * 0.18, Math.min(34, W * 0.08), '#fff6c0', 'center', 'rgba(60,30,0,0.9)');
+    txt(r.name, cx, H * 0.66, Math.min(30, W * 0.07), rc, 'center', 'rgba(20,10,30,0.9)');
+    txt(RARITY[r.rar].n + ' • ' + ZONES[r.zone].name + ' +' + Math.round(rbBonus(r.id) * 100) + '%', cx, H * 0.72, Math.min(18, W * 0.045), '#fff', 'center', 'rgba(20,10,30,0.9)', 800);
+    if (k > 1.3) button('reveal_ok', cx - 90, H * 0.8, 180, 54, 'Yay!', { color: ['#9de07a', '#3fa02a'], stroke: '#1f5f18', ts: 'rgba(20,70,10,0.9)', fs: 24 });
   }
 
   // ---------- Economy actions ----------
@@ -465,7 +570,7 @@
     S.save();
   }
   function tapFloor(i, px, py) {
-    const gain = Math.max(1, floorRate(i, S.floors[i]) * 1.5) * (boostOn() ? 2 : 1);
+    const gain = Math.max(1, floorIncome(i) * 1.5) * (boostOn() ? 2 : 1);
     S.coins += gain; S.total += gain; S.taps++;
     Sound.tap(); if (S.taps % 4 === 0) Sound.coin();
     for (let k = 0; k < 6; k++) part(px, py + scroll, { col: k % 2 ? ORES[i][1] : '#ffe14a', sp: 150, size: rnd(2, 4), world: true });
@@ -486,6 +591,7 @@
     const order = buttons.slice().sort((a, b) => (a.tap ? 1 : 0) - (b.tap ? 1 : 0));
     const b = order.find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h && (!welcome || !b.tap));
     if (welcome && b && !['ad_offline', 'welcome_ok'].includes(b.id)) return;
+    if (reveal) { if (b && b.id === 'reveal_ok') onButton('reveal_ok', p); return; }
     if (b) onButton(b.id, p);
   });
   cv.addEventListener('wheel', (e) => { e.preventDefault(); scroll = clamp(scroll + e.deltaY, 0, maxScroll); }, { passive: false });
@@ -495,6 +601,12 @@
     if (id === 'mute') { Sound.toggle(); return; }
     if (id.startsWith('up_')) { upgrade(+id.slice(3)); return; }
     if (id === 'unlock') { unlock(); return; }
+    if (id === 'robots') { screen = screen === 'robots' ? null : 'robots'; return; }
+    if (id === 'rb_close') { screen = null; return; }
+    if (id.startsWith('rb_')) { rbSel = +id.slice(3); return; }
+    if (id === 'crate') { const c = crateCost(); if (S.coins < c) { Sound.deny(); toastMsg('Need ' + fmt(c) + ' coins'); return; } S.coins -= c; openCrate(); return; }
+    if (id === 'ad_crate') { Ads.rewarded('free_crate').then(ok => { if (ok) openCrate(); }); return; }
+    if (id === 'reveal_ok') { reveal = null; return; }
     if (id === 'buymode') { S.buyMode = S.buyMode === 1 ? 10 : S.buyMode === 10 ? 0 : 1; S.save(); return; }
     if (id === 'daily') { if (!daily.claimed) { const a = Math.max(100, rawRate() * 300); daily.claimed = true; daily.amount = a; S.coins += a; store.set('daily', daily); S.save(); Sound.big(); toastMsg('Daily gift +' + fmt(a)); } return; }
     if (id === 'ad_daily') { Ads.rewarded('daily_x2').then(ok => { if (ok) { const a = daily.amount || Math.max(100, rawRate() * 300); daily.doubled = true; S.coins += a; store.set('daily', daily); S.save(); Sound.big(); toastMsg('Bonus +' + fmt(a)); } }); return; }
@@ -529,5 +641,5 @@
   requestAnimationFrame(frame);
 
   // test hooks (harmless)
-  window.__db = { S, daily, Ads, press: (id) => onButton(id, { x: W / 2, y: H / 2 }), get buttons() { return buttons.map(b => b.id); }, rate, rawRate, upCost, unlockCost, floorRate, fmt, get welcome() { return welcome; }, setWelcome: (w) => { welcome = w; }, tap: (i) => tapFloor(i, W / 2, H / 2), get scroll() { return scroll; }, setScroll: (s) => { scroll = s; } };
+  window.__db = { S, daily, Ads, ROBOTS, zoneMul, openCrate, get reveal() { return reveal; }, get screen() { return screen; }, press: (id) => onButton(id, { x: W / 2, y: H / 2 }), get buttons() { return buttons.map(b => b.id); }, rate, rawRate, upCost, unlockCost, floorRate, fmt, get welcome() { return welcome; }, setWelcome: (w) => { welcome = w; }, tap: (i) => tapFloor(i, W / 2, H / 2), get scroll() { return scroll; }, setScroll: (s) => { scroll = s; } };
 })();
