@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const T = window.THREE; if (!T) { window.Mine3D = null; return; }
-  const A = 14 * Math.PI / 180, SA = Math.sin(A), CA = Math.cos(A);
+  const A = 20 * Math.PI / 180, SA = Math.sin(A), CA = Math.cos(A);
   const wy = (sy, z) => (z * SA - sy) / CA; // screen y (content px) at depth z -> world y
   let R = null, scene, cam, sun, hemi, root, mine, W = 0, H = 0, Q = 2, gfx = 'auto', built = '', canvasEl = null;
   const store = { get(k, d) { try { const v = localStorage.getItem('diggerbolt_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('diggerbolt_' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -101,7 +101,7 @@
       box(rm, L, Rr, y0, ty, 0, -Dt - 20); box(rm, L, Rr, ty + th, y0 + fh, 0, -FR);
       box(rm, L, tx0, ty, ty + th, 0, -Dt - 20); box(rm, tx1, Rr, ty, ty + th, 0, -Dt - 20);
       const dark = C(ZONES[z].dark);
-      box(lam(dark), tx0, tx1, ty, ty + th, -Dt, -Dt - 20); // back wall
+      box(lam(new T.Color(ZONES[z].dark).lerp(new T.Color(ZONES[z].rock[1]), 0.45).getHex()), tx0, tx1, ty, ty + th, -Dt, -Dt - 20); // back wall
       // tunnel floor (planks) and a ceiling lamp
       const fl = box(lam(new T.Color(ZONES[z].dark).lerp(new T.Color(0x8a6a4a), 0.45).getHex()), tx0, tx1, ty + th - 4, ty + th + 2, -FR + 1, -Dt);
       for (let k = 0; k < 3; k++) { const lx = tx0 + (k + 0.5) * (tx1 - tx0) / 3; const lamp = new T.Mesh(G.sph, glow(0xffe8a0)); lamp.position.set(lx, wy(ty + 6, 0), -Dt * 0.5); lamp.scale.set(5, 4, 5); mine.add(lamp); }
@@ -111,8 +111,8 @@
       // the rock face with ore crystals
       const faceX = cx + colW * (narrow ? 0.31 : 0.36), ore = C(ORES[i][1]);
       box(lam(C(ZONES[z].rock[1])), faceX, faceX + 26, ty + 4, ty + th - 4, -Dt * 0.1, -Dt, true);
-      const r = mulberry(i * 13 + 5), oreM = new T.MeshLambertMaterial({ color: ore, emissive: ore, emissiveIntensity: 0.25 });
-      for (let k = 0; k < (Q ? 9 : 5); k++) { const ox = faceX + 2 + r() * 10, oy = ty + 10 + r() * (th - 20), oz = -Dt * (0.15 + r() * 0.7), s = 4 + r() * 6; const m = new T.Mesh(G.oct, oreM); m.position.set(ox, wy(oy, 0), oz); m.scale.set(s, s * 1.3, s); m.rotation.set(r() * 3, r() * 3, 0); m.castShadow = Q > 0; mine.add(m); }
+      const r = mulberry(i * 13 + 5), oreM = new T.MeshLambertMaterial({ color: ore, emissive: ore, emissiveIntensity: 0.5 });
+      for (let k = 0; k < (Q ? 9 : 5); k++) { const ox = faceX + 2 + r() * 10, oy = ty + 10 + r() * (th - 20), oz = -Dt * (0.15 + r() * 0.7), s = 5 + r() * 7; const m = new T.Mesh(G.oct, oreM); m.position.set(ox, wy(oy, 0), oz); m.scale.set(s, s * 1.3, s); m.rotation.set(r() * 3, r() * 3, 0); m.castShadow = Q > 0; mine.add(m); }
       // ore cart with a little pile
       const px = cx + 18, py = ty + th - 6, cz = -Dt * 0.55;
       const cart = new T.Group(); cart.position.set(px + 19, wy(py, 0), cz); mine.add(cart);
@@ -120,7 +120,7 @@
       for (let k = 0; k < 5; k++) P(cart, G.ico, ore, -12 + k * 6, 19 + (k % 2) * 3, (k % 3 - 1) * 5, 5);
       // robot (rebuilt when the zone's best robot changes)
       const rb = zoneRobot(z), c = rb ? rb.c : ZONES[z].bot, a = makeRobot(c[0], c[1], rb ? rb.head : 'box', rb ? rb.acc : 'antenna');
-      a.g.scale.setScalar(th * 0.85); a.base = { faceX, ty, th, z: -Dt * 0.45 }; mine.add(a.g); RB[i] = a;
+      a.g.scale.setScalar(th * 1.0); a.base = { faceX, ty, th, z: -Dt * 0.45 }; mine.add(a.g); RB[i] = a;
     }
     // solid rock below everything + under the surface
     const yEnd = fy(last + 1);
