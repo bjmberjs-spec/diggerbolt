@@ -308,6 +308,13 @@
   let bgCache = null;
   function drawSurface(y) {
     const { cx, colW, surf } = lay;
+    if (A3) {
+      txt('DIGGERBOLT', cx + colW / 2, y + surf * 0.22, Math.min(colW * 0.11, 52), '#ffd24a', 'center', 'rgba(90,50,0,0.95)');
+      const gl = { auto: 'AUTO', low: 'LOW', med: 'MID', high: 'HIGH' }[window.Mine3D.gfx] || 'AUTO';
+      button('gfx', cx + 10, y + 8, 116, 30, 'Graphics: ' + gl, { color: ['#c8e8ff', '#5a8ad0'], stroke: '#1a3a6a', ts: 'rgba(10,30,70,0.9)', fs: 13 });
+      if (canPrestige()) { const rx = cx + colW * 0.62, ry = y + surf - 12, bw = 120, bh = 34; button('planet', rx - bw / 2, Math.max(y + lay.surf * 0.4, ry - 98), bw, bh, '🚀 New planet!', { color: ['#ffd0f0', '#e060b0'], stroke: '#6a1050', ts: 'rgba(90,10,60,0.9)', fs: 14 }); }
+      return;
+    }
     const PL = planetOf(S.planet || 0);
     const sky = lgV(y - surf * 3, y + surf, PL.sky); g.fillStyle = sky; g.fillRect(0, y - surf * 4, W, surf * 4 + surf);
     // sun + clouds
@@ -364,10 +371,18 @@
   }
 
   // ---------- Render ----------
+  let G3 = null, A3 = false;
+  function ensureG3() { if (G3 === null) { G3 = false; try { const c3 = document.getElementById('g3'); G3 = !!(c3 && window.Mine3D && !/[?&]flat/.test(location.search) && window.Mine3D.init(c3)); if (!G3 && c3) c3.style.display = 'none'; } catch (e) { G3 = false; } } return G3; }
+  function frame3d() {
+    A3 = false;
+    try { A3 = !!window.Mine3D.frame({ lay, n: S.floors.length, NF: NFLOORS, ZONES, ORES, mulberry, planet: planetOf(S.planet || 0), planetIdx: S.planet || 0, w: W, h: H, dpr: DPR, zoneRobot, narrow: lay.colW < 440, scroll, t, canPrestige: canPrestige() }); }
+    catch (e) { console.error(e); G3 = false; A3 = false; document.getElementById('g3').style.display = 'none'; }
+  }
   function render() {
     buttons = [];
     const { cx, colW, fh, top, bottom } = lay;
-    g.fillStyle = '#1a1208'; g.fillRect(0, 0, W, H);
+    if (ensureG3()) { g.clearRect(0, 0, W, H); frame3d(); }
+    if (!A3) { g.fillStyle = '#1a1208'; g.fillRect(0, 0, W, H); }
     const n = S.floors.length;
     maxScroll = Math.max(0, lay.surf + (n + 1.6) * fh - (H - top - bottom));
     // surface
@@ -378,9 +393,9 @@
       const y = floorY(i);
       if (y > H || y + fh < top - fh) continue;
       const z = zoneOf(i);
-      g.save(); g.translate(0, y);
+      if (!A3) { g.save(); g.translate(0, y);
       g.fillStyle = rockPattern(z); g.fillRect(0, 0, W, fh);
-      g.restore();
+      g.restore(); }
       // zone sign on the first floor of a zone
       if (i % 5 === 0) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, y, W, 3); }
       if (i < n) drawFloor(i, y); else drawLocked(i, y);
@@ -415,12 +430,13 @@
     const lv = S.floors[i], z = zoneOf(i);
     // tunnel
     const ty = y + fh * 0.18, th = fh * 0.64;
-    g.fillStyle = ZONES[z].dark; rr(cx + 8, ty, colW - 62, th, th * 0.25); g.fill();
-    g.fillStyle = 'rgba(255,220,150,0.08)'; rr(cx + 8, ty, colW - 62, th * 0.35, th * 0.2); g.fill();
+    if (!A3) { g.fillStyle = ZONES[z].dark; rr(cx + 8, ty, colW - 62, th, th * 0.25); g.fill(); }
+    if (!A3) { g.fillStyle = 'rgba(255,220,150,0.08)'; rr(cx + 8, ty, colW - 62, th * 0.35, th * 0.2); g.fill(); }
     // ore vein on the rock face (where the robot digs)
     const narrow = colW < 440;
     const faceX = cx + colW * (narrow ? 0.31 : 0.36);
     const ore = ORES[i][1];
+    if (!A3) {
     g.fillStyle = ZONES[z].rock[1]; rr(faceX, ty + 4, 26, th - 8, 8); g.fill();
     const r = mulberry(i * 13 + 5);
     for (let k = 0; k < 7; k++) { const ox = faceX + 4 + r() * 22, oy = ty + 8 + r() * (th - 16), s = 3 + r() * 5; g.fillStyle = ore; g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ox, oy - s); g.lineTo(ox + s, oy); g.lineTo(ox, oy + s); g.lineTo(ox - s, oy); g.closePath(); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.arc(ox - s * 0.3, oy - s * 0.3, s * 0.25, 0, TAU); g.fill(); }
@@ -428,11 +444,12 @@
     const px = cx + 18, py = ty + th - 6;
     g.fillStyle = '#6a6a7a'; g.strokeStyle = '#2a2a3a'; g.lineWidth = 2; rr(px, py - 18, 38, 16, 3); g.fill(); g.stroke();
     for (let k = 0; k < 5; k++) { g.fillStyle = ore; g.beginPath(); g.arc(px + 7 + k * 6, py - 19 - (k % 2) * 4, 5, 0, TAU); g.fill(); }
+    }
     // robot (digs, steps back, digs)
     const ph = t + i * 0.7;
     const cyc = (ph * 0.5) % 1, dig = cyc < 0.75;
     const rx = faceX - th * 0.42 - (dig ? 0 : Math.sin((cyc - 0.75) / 0.25 * Math.PI) * 14);
-    g.save(); g.translate(rx, ty + th * 0.5); const s = th / 92; g.scale(s, s); drawRobot(z, dig, ph, i * 0.31, lv, zoneRobot(z)); g.restore();
+    if (!A3) { g.save(); g.translate(rx, ty + th * 0.5); const s = th / 92; g.scale(s, s); drawRobot(z, dig, ph, i * 0.31, lv, zoneRobot(z)); g.restore(); }
     if (dig && Math.random() < 0.3) part(faceX, ty + th * 0.55 + rnd(-8, 8), { col: Math.random() < 0.5 ? ore : '#ffe14a', sp: 90, size: rnd(2, 4), life: 0.4, up: 60, world: true });
     // info + upgrade
     const ix = cx + colW * (narrow ? 0.37 : 0.43), rateV = floorIncome(i) * (boostOn() ? 2 : 1);
@@ -828,6 +845,7 @@
   function onButton(id, p) {
     if (id.startsWith('tap_')) { if (p.y > lay.top && p.y < H - lay.bottom) tapFloor(+id.slice(4), p.x, p.y); return; }
     Sound.click();
+    if (id === 'gfx') { const L = ['auto', 'low', 'med', 'high']; window.Mine3D.setQ(L[(L.indexOf(window.Mine3D.gfx) + 1) % 4]); return; }
     if (id === 'mute') { // cycle: all on -> music off -> all off -> all on
       if (!Sound.muted && Sound.musicOn) { Sound.musicOn = false; toastMsg('Music off'); }
       else if (!Sound.muted) { Sound.toggle(); toastMsg('Sound off'); }
