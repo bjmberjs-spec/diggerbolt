@@ -86,7 +86,7 @@
     if (mine) { root.remove(mine); }
     mine = new T.Group(); root.add(mine); RB = {}; cartAnchors = [];
     const { cx, colW, fh, top, surf } = lay;
-    const Dt = fh * 0.9, FR = 30; // tunnel depth, front rock thickness
+    const Dt = fh * 0.55, FR = 26; // tunnel depth, front rock thickness
     const fy = (i) => top + surf + i * fh; // content y (scroll 0)
     const box = (mat, x0, x1, sy0, sy1, z0, z1, sh) => { // box by screen-rect at depth range [z1..z0] (z negative into the screen)
       const zc = (z0 + z1) / 2, d = Math.abs(z0 - z1); const ym = wy((sy0 + sy1) / 2, 0), hh = (sy1 - sy0) / CA;
@@ -98,12 +98,12 @@
       const z = Math.floor(i / 5), y0 = fy(i), ty = y0 + fh * 0.18, th = fh * 0.64, rm = rockMat(z, ZONES, mulberry);
       const tx0 = cx + 8, tx1 = cx + colW - 54;
       if (i >= n) { box(rm, L, Rr, y0, y0 + fh, 0, -FR); continue; } // locked floor: solid rock
-      box(rm, L, Rr, y0, ty, 0, -Dt - 20); box(rm, L, Rr, ty + th, y0 + fh, 0, -Dt - 20);
+      box(rm, L, Rr, y0, ty, 0, -Dt - 20); box(rm, L, Rr, ty + th, y0 + fh, 0, -FR);
       box(rm, L, tx0, ty, ty + th, 0, -Dt - 20); box(rm, tx1, Rr, ty, ty + th, 0, -Dt - 20);
       const dark = C(ZONES[z].dark);
       box(lam(dark), tx0, tx1, ty, ty + th, -Dt, -Dt - 20); // back wall
       // tunnel floor (planks) and a ceiling lamp
-      const fl = box(lam(new T.Color(ZONES[z].rock[1]).multiplyScalar(0.8).getHex()), tx0, tx1, ty + th - 6, ty + th, 0, -Dt);
+      const fl = box(lam(new T.Color(ZONES[z].dark).lerp(new T.Color(0x8a6a4a), 0.45).getHex()), tx0, tx1, ty + th - 4, ty + th + 2, -FR + 1, -Dt);
       for (let k = 0; k < 3; k++) { const lx = tx0 + (k + 0.5) * (tx1 - tx0) / 3; const lamp = new T.Mesh(G.sph, glow(0xffe8a0)); lamp.position.set(lx, wy(ty + 6, 0), -Dt * 0.5); lamp.scale.set(5, 4, 5); mine.add(lamp); }
       // support beams
       for (const bx of [tx0 + 4, tx0 + (tx1 - tx0) * 0.62]) box(lam(0x8a5a33), bx, bx + 8, ty, ty + th, -Dt * 0.05, -Dt * 0.05 - 8, true);
